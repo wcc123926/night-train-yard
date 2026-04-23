@@ -300,18 +300,30 @@ function updatePlatformDisplay(platform) {
     const statusElement = document.getElementById(`platform-${platform.id}-status`);
     const timerElement = document.getElementById(`platform-${platform.id}-timer`);
     const departureBtn = document.getElementById(`departure-${platform.id}-btn`);
+    const previewElement = document.getElementById(`platform-${platform.id}-preview`);
+    const directionElement = document.getElementById(`platform-${platform.id}-direction`);
+    const reqElement = document.getElementById(`platform-${platform.id}-req`);
+    const hintElement = document.getElementById(`platform-${platform.id}-hint`);
     
     if (!platformElement) return;
     
-    // 更新站台状态
+    // 更新站台状态类
     if (platform.blocked) {
         platformElement.classList.add('blocked');
+        platformElement.classList.remove('occupied');
         statusElement.textContent = '封锁';
         statusElement.className = 'platform-status blocked';
     } else {
         platformElement.classList.remove('blocked');
-        statusElement.textContent = platform.status === 'idle' ? '空闲' : '占用';
-        statusElement.className = `platform-status ${platform.status === 'idle' ? 'idle' : 'occupied'}`;
+        if (platform.status === 'idle') {
+            platformElement.classList.remove('occupied');
+            statusElement.textContent = '空闲';
+            statusElement.className = 'platform-status idle';
+        } else {
+            platformElement.classList.add('occupied');
+            statusElement.textContent = '占用';
+            statusElement.className = 'platform-status occupied';
+        }
     }
     
     // 更新计时器显示
@@ -324,9 +336,47 @@ function updatePlatformDisplay(platform) {
     // 更新发车按钮状态
     if (platform.blocked || platform.status === 'idle' || !platform.task) {
         departureBtn.disabled = true;
+        departureBtn.classList.remove('ready');
     } else {
         const canDepart = checkTaskCompletion(platform);
         departureBtn.disabled = !canDepart;
+        // 添加就绪动画
+        if (canDepart) {
+            departureBtn.classList.add('ready');
+        } else {
+            departureBtn.classList.remove('ready');
+        }
+    }
+    
+    // 更新任务预览区
+    if (platform.task && previewElement && directionElement && reqElement) {
+        previewElement.style.display = 'block';
+        
+        // 显示方向
+        directionElement.textContent = `${platform.task.direction.icon} ${platform.task.direction.name}方向 | 需要 ${platform.task.requirements.totalCars} 节车厢`;
+        
+        // 显示要求
+        let reqHtml = '';
+        platform.task.requirements.carTypes.forEach(req => {
+            const carType = CAR_TYPES[req.type];
+            reqHtml += `<span class="requirement-tag">${carType.icon} x${req.count}</span>`;
+        });
+        if (platform.task.requirements.specialRequirement) {
+            const specialType = CAR_TYPES[platform.task.requirements.specialRequirement];
+            reqHtml += `<span class="requirement-tag special">必须: ${specialType.icon} ${specialType.name}</span>`;
+        }
+        reqElement.innerHTML = reqHtml;
+    } else if (previewElement) {
+        previewElement.style.display = 'none';
+    }
+    
+    // 更新空站台提示显示
+    if (hintElement) {
+        if (platform.cars.length === 0 && !platform.blocked) {
+            hintElement.style.display = 'block';
+        } else {
+            hintElement.style.display = 'none';
+        }
     }
     
     // 更新车厢显示
@@ -530,8 +580,18 @@ function removeCarFromPlatform(platformId, index) {
 // ==================== 拖拽系统 ====================
 
 let draggedItem = null;
+let currentDragPlatform = null;
 
 function setupCarDragEvents(carElement, car, platformId, index) {
+    // 添加点击选择功能
+    carElement.addEventListener('click', (e) => {
+        if (e.shiftKey) {
+            e.preventDefault();
+            // Shift+点击快速移除
+            removeCarFromPlatform(platformId, index);
+        }
+    });
+    
     carElement.addEventListener('dragstart', (e) => {
         draggedItem = {
             type: 'platform-car',
@@ -540,12 +600,22 @@ function setupCarDragEvents(carElement, car, platformId, index) {
             carType: car.type,
         };
         carElement.classList.add('dragging');
+        
+        // 设置拖拽图像和效果
         e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setDragImage(carElement, carElement.offsetWidth / 2, carElement.offsetHeight / 2);
+        
+        // 高亮所有可用的目标站台
+        highlightAvailableTargets(platformId);
     });
     
     carElement.addEventListener('dragend', () => {
         carElement.classList.remove('dragging');
         draggedItem = null;
+        currentDragPlatform = null;
+        
+        // 清除所有高亮
+        clearHighlights();
     });
 }
 
@@ -556,12 +626,67 @@ function setupInventoryCarDragEvents(carElement, carType) {
             carType: carType,
         };
         carElement.classList.add('dragging');
+        
         e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setDragImage(carElement, carElement.offsetWidth / 2, carElement.offsetHeight / 2);
+        
+        // 高亮所有可用的目标站台（有任务的站台）
+        highlightAvailableTargets(null);
     });
     
     carElement.addEventListener('dragend', () => {
         carElement.classList.remove('dragging');
         draggedItem = null;
+        currentDragPlatform = null;
+        
+        // 清除所有高亮
+        clearHighlights();
+    });
+}
+
+function highlightAvailableTargets(sourcePlatformId) {
+    gameState.platforms.forEach(platform => {
+        const trackElement = document.getElementById(`platform-${platform.id}-track`);
+        const platformElement = document.getElementById(`platform-${platform.id}`);
+        
+        if (!trackElement || !platformElement) return;
+        
+        // 检查是否是有效目标
+        const isValidTarget = !platform.blocked && 
+            platform.status === 'occupied' && 
+            platform.id !== sourcePlatformId &&
+            platform.cars.length < GAME_CONFIG.maxCarsPerPlatform;
+        
+        // 对于 inventory-car，只高亮有任务的站台
+        if (draggedItem && draggedItem.type === 'inventory-car') {
+            const canReceive = !platform.blocked && 
+                platform.status === 'occupied' && 
+                platform.cars.length < GAME_CONFIG.maxCarsPerPlatform;
+            
+            if (canReceive) {
+                platformElement.classList.add('valid-target');
+                trackElement.classList.add('valid-target');
+            }
+        } else if (isValidTarget || platform.id === sourcePlatformId) {
+            // 对于站台车厢，高亮目标站台和源站台
+            platformElement.classList.add('valid-target');
+            trackElement.classList.add('valid-target');
+        }
+    });
+}
+
+function clearHighlights() {
+    gameState.platforms.forEach(platform => {
+        const trackElement = document.getElementById(`platform-${platform.id}-track`);
+        const platformElement = document.getElementById(`platform-${platform.id}`);
+        
+        if (trackElement) {
+            trackElement.classList.remove('valid-target');
+            trackElement.classList.remove('drag-over');
+        }
+        if (platformElement) {
+            platformElement.classList.remove('valid-target');
+        }
     });
 }
 
@@ -569,16 +694,54 @@ function setupPlatformDragEvents() {
     // 为每个站台轨道设置拖放事件
     for (let i = 1; i <= GAME_CONFIG.maxPlatforms; i++) {
         const trackElement = document.getElementById(`platform-${i}-track`);
+        const platformElement = document.getElementById(`platform-${i}`);
+        
         if (!trackElement) continue;
         
         trackElement.addEventListener('dragover', (e) => {
             e.preventDefault();
+            
+            // 检查是否可以拖放到此站台
+            const platform = gameState.platforms.find(p => p.id === i);
+            if (!platform) return;
+            
+            // 基本检查
+            if (platform.blocked) {
+                e.dataTransfer.dropEffect = 'none';
+                return;
+            }
+            
+            // 对于 inventory-car，需要站台有任务
+            if (draggedItem && draggedItem.type === 'inventory-car') {
+                if (platform.status !== 'occupied' || platform.cars.length >= GAME_CONFIG.maxCarsPerPlatform) {
+                    e.dataTransfer.dropEffect = 'none';
+                    return;
+                }
+            }
+            
+            // 对于 platform-car，检查是否是有效目标
+            if (draggedItem && draggedItem.type === 'platform-car') {
+                if (draggedItem.platformId !== i) {
+                    if (platform.status !== 'occupied' || platform.cars.length >= GAME_CONFIG.maxCarsPerPlatform) {
+                        e.dataTransfer.dropEffect = 'none';
+                        return;
+                    }
+                }
+            }
+            
             e.dataTransfer.dropEffect = 'move';
             trackElement.classList.add('drag-over');
+            currentDragPlatform = i;
         });
         
-        trackElement.addEventListener('dragleave', () => {
-            trackElement.classList.remove('drag-over');
+        trackElement.addEventListener('dragleave', (e) => {
+            // 检查是否真的离开了元素
+            const rect = trackElement.getBoundingClientRect();
+            if (e.clientX < rect.left || e.clientX > rect.right || 
+                e.clientY < rect.top || e.clientY > rect.bottom) {
+                trackElement.classList.remove('drag-over');
+                currentDragPlatform = null;
+            }
         });
         
         trackElement.addEventListener('drop', (e) => {
@@ -587,30 +750,63 @@ function setupPlatformDragEvents() {
             
             if (!draggedItem) return;
             
+            const platform = gameState.platforms.find(p => p.id === i);
+            if (!platform) return;
+            
             if (draggedItem.type === 'inventory-car') {
                 // 从库存拖到站台
-                addCarToPlatform(i, draggedItem.carType);
-            } else if (draggedItem.type === 'platform-car') {
-                // 交换或移动车厢
-                if (draggedItem.platformId !== i) {
-                    // 移动到其他站台
-                    const sourcePlatform = gameState.platforms.find(p => p.id === draggedItem.platformId);
-                    const targetPlatform = gameState.platforms.find(p => p.id === i);
-                    
-                    if (sourcePlatform && targetPlatform && 
-                        !targetPlatform.blocked && 
-                        targetPlatform.cars.length < GAME_CONFIG.maxCarsPerPlatform) {
-                        
-                        const car = sourcePlatform.cars[draggedItem.index];
-                        targetPlatform.cars.push(car);
-                        sourcePlatform.cars.splice(draggedItem.index, 1);
-                        
-                        updatePlatformDisplay(sourcePlatform);
-                        updatePlatformDisplay(targetPlatform);
+                if (platform.status === 'occupied' && !platform.blocked) {
+                    const success = addCarToPlatform(i, draggedItem.carType);
+                    if (success) {
+                        // 添加成功反馈
+                        showDropFeedback(trackElement, 'success');
                     }
                 }
+            } else if (draggedItem.type === 'platform-car') {
+                // 移动或交换车厢
+                if (draggedItem.platformId !== i) {
+                    // 移动到其他站台
+                    if (!platform.blocked && 
+                        platform.status === 'occupied' && 
+                        platform.cars.length < GAME_CONFIG.maxCarsPerPlatform) {
+                        
+                        const sourcePlatform = gameState.platforms.find(p => p.id === draggedItem.platformId);
+                        
+                        if (sourcePlatform) {
+                            const car = sourcePlatform.cars[draggedItem.index];
+                            platform.cars.push(car);
+                            sourcePlatform.cars.splice(draggedItem.index, 1);
+                            
+                            updatePlatformDisplay(sourcePlatform);
+                            updatePlatformDisplay(platform);
+                            
+                            showDropFeedback(trackElement, 'success');
+                        }
+                    }
+                } else {
+                    // 同一站台内的重新排序
+                    // 简单处理：不做任何操作，保持原有顺序
+                }
             }
+            
+            currentDragPlatform = null;
         });
+    }
+}
+
+function showDropFeedback(element, type) {
+    if (!element) return;
+    
+    const originalBorder = element.style.border;
+    
+    if (type === 'success') {
+        element.style.borderColor = '#4caf50';
+        element.style.borderStyle = 'solid';
+        element.style.borderWidth = '3px';
+        
+        setTimeout(() => {
+            element.style.border = originalBorder;
+        }, 300);
     }
 }
 
@@ -894,11 +1090,33 @@ function updateTimerDisplay() {
 }
 
 function updateStatsDisplay() {
-    document.getElementById('score-value').textContent = gameState.score;
-    document.getElementById('round-value').textContent = gameState.round;
-    document.getElementById('on-time-count').textContent = gameState.onTimeCount;
-    document.getElementById('error-count').textContent = gameState.errorCount;
-    document.getElementById('stranded-passengers').textContent = gameState.strandedPassengers;
+    const scoreValue = document.getElementById('score-value');
+    const roundValue = document.getElementById('round-value');
+    
+    if (scoreValue) scoreValue.textContent = gameState.score;
+    if (roundValue) roundValue.textContent = gameState.round;
+    
+    // 更新主界面统计
+    const onTimeCount = document.getElementById('on-time-count');
+    const errorCount = document.getElementById('error-count');
+    if (onTimeCount) onTimeCount.textContent = gameState.onTimeCount;
+    if (errorCount) errorCount.textContent = gameState.errorCount;
+    
+    // 更新迷你统计（顶部状态栏）
+    const onTimeCountMini = document.getElementById('on-time-count-mini');
+    const errorCountMini = document.getElementById('error-count-mini');
+    if (onTimeCountMini) onTimeCountMini.textContent = gameState.onTimeCount;
+    if (errorCountMini) errorCountMini.textContent = gameState.errorCount;
+    
+    const strandedPassengers = document.getElementById('stranded-passengers');
+    if (strandedPassengers) strandedPassengers.textContent = gameState.strandedPassengers;
+    
+    // 更新任务数量
+    const taskCountElement = document.getElementById('task-count');
+    if (taskCountElement) {
+        const pendingTasks = gameState.tasks.filter(t => t.status === 'pending' || t.status === 'assigned').length;
+        taskCountElement.textContent = `${pendingTasks} 个任务`;
+    }
     
     // 计算站台利用率
     const totalTime = (Date.now() - gameState.gameStartTime) / 1000;
@@ -914,7 +1132,8 @@ function updateStatsDisplay() {
         });
         
         const utilization = Math.min(100, Math.round((totalUsedTime / (totalTime * GAME_CONFIG.maxPlatforms)) * 100));
-        document.getElementById('platform-utilization').textContent = `${utilization}%`;
+        const platformUtilization = document.getElementById('platform-utilization');
+        if (platformUtilization) platformUtilization.textContent = `${utilization}%`;
     }
 }
 
