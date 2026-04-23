@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>夜间列车调度站</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="game-container">
+        <!-- 开始界面 -->
+        <div id="start-screen" class="screen active">
+            <div class="night-station-bg"></div>
+            <div class="start-content">
+                <h1 class="game-title">🚂 夜间列车调度站</h1>
+                <p class="game-desc">在神秘的夜晚车站，编组列车，准时发车！</p>
+                <div class="start-info">
+                    <div class="info-item">
+                        <span class="info-icon">🎯</span>
+                        <span class="info-text">编组正确的车厢组合</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-icon">⏰</span>
+                        <span class="info-text">在时间限制内完成任务</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-icon">🚦</span>
+                        <span class="info-text">灵活应对突发状况</span>
+                    </div>
+                </div>
+                <div class="high-score-display" id="high-score-display">
+                    最高分: <span id="high-score-value">0</span>
+                </div>
+                <button id="start-button" class="start-btn">开始游戏</button>
+            </div>
+        </div>
+
+        <!-- 游戏主界面 -->
+        <div id="game-screen" class="screen">
+            <!-- 顶部状态栏 -->
+            <div class="top-bar">
+                <div class="status-left">
+                    <div class="status-item">
+                        <span class="status-label">分数:</span>
+                        <span class="status-value" id="score-value">0</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">回合:</span>
+                        <span class="status-value" id="round-value">1</span>
+                    </div>
+                </div>
+                <div class="status-center">
+                    <div class="timer">
+                        <span class="timer-label">剩余时间</span>
+                        <span class="timer-value" id="timer-value">120</span>
+                    </div>
+                </div>
+                <div class="status-right">
+                    <div class="event-notification" id="event-notification"></div>
+                </div>
+            </div>
+
+            <!-- 游戏主体区域 -->
+            <div class="game-main">
+                <!-- 左侧任务面板 -->
+                <div class="task-panel">
+                    <h2 class="panel-title">📋 发车任务</h2>
+                    <div class="task-list" id="task-list">
+                        <!-- 任务将动态生成 -->
+                    </div>
+                </div>
+
+                <!-- 中间站台区域 -->
+                <div class="station-area">
+                    <div class="station-header">
+                        <h2 class="panel-title">🏛️ 列车站台</h2>
+                    </div>
+                    <div class="platforms-container" id="platforms-container">
+                        <!-- 三个站台 -->
+                        <div class="platform" id="platform-1" data-platform="1">
+                            <div class="platform-header">
+                                <span class="platform-number">1 号站台</span>
+                                <span class="platform-status" id="platform-1-status">空闲</span>
+                                <span class="platform-timer" id="platform-1-timer"></span>
+                            </div>
+                            <div class="platform-track" id="platform-1-track">
+                                <div class="locomotive">🚂</div>
+                                <div class="cars-container" id="platform-1-cars"></div>
+                            </div>
+                            <div class="platform-actions">
+                                <button class="action-btn departure-btn" id="departure-1-btn" disabled>发车</button>
+                                <button class="action-btn clear-btn" id="clear-1-btn">清空</button>
+                            </div>
+                        </div>
+
+                        <div class="platform" id="platform-2" data-platform="2">
+                            <div class="platform-header">
+                                <span class="platform-number">2 号站台</span>
+                                <span class="platform-status" id="platform-2-status">空闲</span>
+                                <span class="platform-timer" id="platform-2-timer"></span>
+                            </div>
+                            <div class="platform-track" id="platform-2-track">
+                                <div class="locomotive">🚂</div>
+                                <div class="cars-container" id="platform-2-cars"></div>
+                            </div>
+                            <div class="platform-actions">
+                                <button class="action-btn departure-btn" id="departure-2-btn" disabled>发车</button>
+                                <button class="action-btn clear-btn" id="clear-2-btn">清空</button>
+                            </div>
+                        </div>
+
+                        <div class="platform" id="platform-3" data-platform="3">
+                            <div class="platform-header">
+                                <span class="platform-number">3 号站台</span>
+                                <span class="platform-status" id="platform-3-status">空闲</span>
+                                <span class="platform-timer" id="platform-3-timer"></span>
+                            </div>
+                            <div class="platform-track" id="platform-3-track">
+                                <div class="locomotive">🚂</div>
+                                <div class="cars-container" id="platform-3-cars"></div>
+                            </div>
+                            <div class="platform-actions">
+                                <button class="action-btn departure-btn" id="departure-3-btn" disabled>发车</button>
+                                <button class="action-btn clear-btn" id="clear-3-btn">清空</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右侧待编组车厢区 -->
+                <div class="cars-panel">
+                    <h2 class="panel-title">🚃 待编组车厢</h2>
+                    <div class="cars-inventory" id="cars-inventory">
+                        <!-- 车厢将动态生成 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 底部信息栏 -->
+            <div class="bottom-bar">
+                <div class="stats-summary">
+                    <span class="stat-item">
+                        <span class="stat-icon">✅</span>
+                        准点发车: <span id="on-time-count">0</span>
+                    </span>
+                    <span class="stat-item">
+                        <span class="stat-icon">❌</span>
+                        错误次数: <span id="error-count">0</span>
+                    </span>
+                    <span class="stat-item">
+                        <span class="stat-icon">👥</span>
+                        滞留乘客: <span id="stranded-passengers">0</span>
+                    </span>
+                    <span class="stat-item">
+                        <span class="stat-icon">📊</span>
+                        站台利用率: <span id="platform-utilization">0%</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 结算界面 -->
+        <div id="result-screen" class="screen">
+            <div class="result-content">
+                <h1 class="result-title">游戏结束 🎬</h1>
+                <div class="result-stats">
+                    <div class="stat-card">
+                        <div class="stat-card-icon">🏆</div>
+                        <div class="stat-card-label">最终得分</div>
+                        <div class="stat-card-value" id="final-score">0</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-card-icon">⏱️</div>
+                        <div class="stat-card-label">准点率</div>
+                        <div class="stat-card-value" id="final-punctuality">0%</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-card-icon">❌</div>
+                        <div class="stat-card-label">错误次数</div>
+                        <div class="stat-card-value" id="final-errors">0</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-card-icon">👥</div>
+                        <div class="stat-card-label">滞留乘客</div>
+                        <div class="stat-card-value" id="final-stranded">0</div>
+                    </div>
+                    <div class="stat-card full-width">
+                        <div class="stat-card-icon">📊</div>
+                        <div class="stat-card-label">站台利用情况</div>
+                        <div class="platform-utilization-details" id="platform-utilization-details">
+                            <!-- 各站台详细利用情况 -->
+                        </div>
+                    </div>
+                </div>
+                <div class="new-record" id="new-record" style="display: none;">
+                    🎉 新纪录！
+                </div>
+                <div class="result-actions">
+                    <button id="restart-button" class="restart-btn">再来一局</button>
+                    <button id="back-to-menu-button" class="menu-btn">返回主菜单</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 提示框 -->
+        <div id="toast" class="toast"></div>
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
